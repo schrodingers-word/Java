@@ -81,7 +81,12 @@ public class CustomerDAO {
             stmt.setString(1, customerId);
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
-                    return mapRow(rs);
+                    Customer customer = mapRow(rs);
+                    List<Account> accounts = accountDAO.findByCustomerId(customer.getCustomerId());
+                    for (Account account : accounts) {
+                        customer.addAccount(account);
+                    }
+                    return customer;
                 }
             }
         } catch (SQLException e) {
@@ -92,9 +97,8 @@ public class CustomerDAO {
 
     private Customer mapRow(ResultSet rs) throws SQLException {
         String type = rs.getString("customer_type");
-        Customer customer;
         if ("BUSINESS".equals(type)) {
-            customer = new BusinessCustomer(
+            return new BusinessCustomer(
                     rs.getString("customer_id"),
                     rs.getString("company_name"),
                     rs.getString("registration_number"),
@@ -103,21 +107,15 @@ public class CustomerDAO {
                     rs.getString("username"),
                     rs.getString("password_hash")
             );
-        } else {
-            customer = new IndividualCustomer(
-                    rs.getString("customer_id"),
-                    rs.getString("first_name"),
-                    rs.getString("surname"),
-                    rs.getString("address"),
-                    rs.getString("phone"),
-                    rs.getString("username"),
-                    rs.getString("password_hash")
-            );
         }
-        List<Account> accounts = accountDAO.findByCustomerId(customer.getCustomerId());
-        for (Account account : accounts) {
-            customer.addAccount(account);
-        }
-        return customer;
+        return new IndividualCustomer(
+                rs.getString("customer_id"),
+                rs.getString("first_name"),
+                rs.getString("surname"),
+                rs.getString("address"),
+                rs.getString("phone"),
+                rs.getString("username"),
+                rs.getString("password_hash")
+        );
     }
 }
