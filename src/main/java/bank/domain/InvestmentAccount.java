@@ -2,7 +2,7 @@ package bank.domain;
 
 public class InvestmentAccount extends Account implements InterestBearing {
     private static final double INTEREST_RATE = 0.05;
-    private static final double MIN_OPENING_DEPOSIT = 500.00;
+    private static final double MINIMUM_OPENING_DEPOSIT = 500.00;
 
     public InvestmentAccount(String accountNumber, String branch) {
         super(accountNumber, branch);
@@ -10,8 +10,8 @@ public class InvestmentAccount extends Account implements InterestBearing {
 
     public InvestmentAccount(String accountNumber, String branch, double openingDeposit) {
         super(accountNumber, branch);
-        if (openingDeposit < MIN_OPENING_DEPOSIT) {
-            throw new IllegalArgumentException("Minimum opening deposit is BWP 500.00.");
+        if (!(openingDeposit >= MINIMUM_OPENING_DEPOSIT) || Double.isInfinite(openingDeposit)) {
+            throw new IllegalArgumentException("Investment account requires a minimum opening deposit of BWP 500.00");
         }
         credit(openingDeposit, TransactionType.DEPOSIT, "Opening Deposit");
     }

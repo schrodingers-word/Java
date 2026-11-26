@@ -37,16 +37,16 @@ public abstract class Account {
     }
 
     protected void credit(double amount, TransactionType type, String description) {
-        if (amount <= 0) {
-            throw new IllegalArgumentException("Credit amount must be positive.");
+        if (!(amount > 0) || Double.isInfinite(amount)) {
+            throw new IllegalArgumentException("Credit amount must be a valid positive number.");
         }
         this.balance += amount;
         this.transactions.add(new Transaction(type, amount, this.balance, description));
     }
 
     protected void debit(double amount) {
-        if (amount <= 0) {
-            throw new IllegalArgumentException("Debit amount must be positive.");
+        if (!(amount > 0) || Double.isInfinite(amount)) {
+            throw new IllegalArgumentException("Debit amount must be a valid positive number.");
         }
         if (amount > this.balance) {
             throw new IllegalStateException("Insufficient funds.");

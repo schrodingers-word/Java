@@ -1,11 +1,15 @@
 # JavaFX Banking System
 
+- **Student Name:** Pako Fain Mojuta
+- **Student ID:** cse25-408
+- **Student Email:** cse25-408@thuto.bac.ac.bw
+
 An Object-Oriented Banking System built with **Java**, **JavaFX 21**, and an embedded **H2 Relational Database**, structured around the **Entity–Control–Boundary (ECB)** architectural pattern.
 
 ## Architecture Overview
 
 - **`bank.domain` (Entity Layer):** Pure domain models encapsulating banking rules, inheritance, polymorphism, and SHA-256 credential hashing (`Customer`, `IndividualCustomer`, `BusinessCustomer`, `Account`, `SavingsAccount`, `InvestmentAccount`, `ChequeAccount`, `InterestBearing`, `Transaction`, `TransactionType`).
-- **`bank.controller` (Control Layer):** Use-case coordinators validating input, enforcing account ownership, preventing duplicate monthly interest payouts, and returning immutable result DTOs (`AppStartup`, `LoginController`, `CustomerController`, `AccountController`, `LoginResult`, `RegistrationResult`, `OperationResult`).
+- **`bank.controller` (Control Layer):** Use-case coordinators validating input, enforcing account ownership, preventing duplicate monthly interest payouts, and returning immutable result objects (`AppStartup`, `LoginController`, `CustomerController`, `AccountController`, `LoginResult`, `RegistrationResult`, `OperationResult`).
 - **`bank.dao` (Persistence Boundary):** JDBC Data Access Objects translating domain objects to and from H2 tables (`DatabaseConnection`, `CustomerDAO`, `AccountDAO`, `TransactionDAO`, `DatabaseSeeder`).
 - **`bank.view` (UI Boundary):** JavaFX desktop interface (`MainApp`, `Launcher`).
 
@@ -23,12 +27,12 @@ An Object-Oriented Banking System built with **Java**, **JavaFX 21**, and an emb
 | :--- | :--- | :--- |
 | `pmojuta` | Pako Mojuta | Individual |
 | `cbafana` | Candice Bafana | Individual |
-| `kalahari` | Kalahari Logistics (Pty) Ltd | Business |
-| `okavango` | Okavango Safari Lodges | Business |
+| `kalahari` | Kalahari Tech (Pty) Ltd | Business |
+| `okavango` | Okavango Logistics (Pty) Ltd | Business |
 
 ## Running the Project
 
-````bash
+```bash
 # Run unit and integration tests
 mvn clean test
 

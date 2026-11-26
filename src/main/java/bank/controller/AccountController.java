@@ -55,7 +55,7 @@ public class AccountController {
         if (isBlank(branch)) {
             return new OperationResult(false, 0.0, "Branch name is required");
         }
-        if (initialDeposit < 0) {
+        if (!(initialDeposit >= 0) || Double.isInfinite(initialDeposit)) {
             return new OperationResult(false, 0.0, "Initial deposit cannot be negative");
         }
 
@@ -100,7 +100,7 @@ public class AccountController {
         if (isBlank(employerName) || isBlank(employerAddress)) {
             return new OperationResult(false, 0.0, "Employer name and employer address are required for a Cheque Account");
         }
-        if (initialDeposit < 0) {
+        if (!(initialDeposit >= 0) || Double.isInfinite(initialDeposit)) {
             return new OperationResult(false, 0.0, "Initial deposit cannot be negative");
         }
 
@@ -119,7 +119,7 @@ public class AccountController {
         if (account == null) {
             return new OperationResult(false, 0.0, "Unauthorized: account does not belong to the logged-in customer");
         }
-        if (amount <= 0) {
+        if (!(amount > 0) || Double.isInfinite(amount)) {
             return new OperationResult(false, account.getBalance(), "Deposit amount must be greater than zero");
         }
 
@@ -138,7 +138,7 @@ public class AccountController {
         if (account == null) {
             return new OperationResult(false, 0.0, "Unauthorized: account does not belong to the logged-in customer");
         }
-        if (amount <= 0) {
+        if (!(amount > 0) || Double.isInfinite(amount)) {
             return new OperationResult(false, account.getBalance(), "Withdrawal amount must be greater than zero");
         }
         if (account instanceof SavingsAccount) {
