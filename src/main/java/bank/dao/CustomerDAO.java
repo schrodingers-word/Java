@@ -9,7 +9,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.List;
 
 public class CustomerDAO {
     private final AccountDAO accountDAO;
@@ -23,43 +22,72 @@ public class CustomerDAO {
     }
 
     public void save(Customer customer) {
-        String sql = """
-                MERGE INTO customers (customer_id, customer_type, first_name, surname, company_name, registration_number, address, phone, username, password_hash)
-                KEY (customer_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, customer.getCustomerId());
-            if (customer instanceof IndividualCustomer) {
-                IndividualCustomer ind = (IndividualCustomer) customer;
-                stmt.setString(2, "INDIVIDUAL");
-                stmt.setString(3, ind.getFirstName());
-                stmt.setString(4, ind.getSurname());
-                stmt.setString(5, null);
-                stmt.setString(6, null);
-            } else if (customer instanceof BusinessCustomer) {
-                BusinessCustomer biz = (BusinessCustomer) customer;
-                stmt.setString(2, "BUSINESS");
-                stmt.setString(3, null);
-                stmt.setString(4, null);
-                stmt.setString(5, biz.getCompanyName());
-                stmt.setString(6, biz.getRegistrationNumber());
-            } else {
-                throw new IllegalArgumentException("Unknown customer type");
+        String updateSql = "UPDATE customers SET customer_type = ?, first_name = ?, surname = ?, "
+                + "company_name = ?, registration_number = ?, address = ?, phone = ?, "
+                + "username = ?, password_hash = ? WHERE customer_id = ?";
+        String insertSql = "INSERT INTO customers (customer_id, customer_type, first_name, surname, "
+                + "company_name, registration_number, address, phone, username, password_hash) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+        String customerType;
+        String firstName = null;
+        String surname = null;
+        String companyName = null;
+        String registrationNumber = null;
+
+        if (customer instanceof IndividualCustomer individual) {
+            customerType = "INDIVIDUAL";
+            firstName = individual.getFirstName();
+            surname = individual.getSurname();
+        } else if (customer instanceof BusinessCustomer business) {
+            customerType = "BUSINESS";
+            companyName = business.getCompanyName();
+            registrationNumber = business.getRegistrationNumber();
+        } else {
+            throw new IllegalArgumentException("Unsupported customer type");
+        }
+
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            int rowsUpdated;
+            try (PreparedStatement updateStmt = conn.prepareStatement(updateSql)) {
+                updateStmt.setString(1, customerType);
+                updateStmt.setString(2, firstName);
+                updateStmt.setString(3, surname);
+                updateStmt.setString(4, companyName);
+                updateStmt.setString(5, registrationNumber);
+                updateStmt.setString(6, customer.getAddress());
+                updateStmt.setString(7, customer.getPhone());
+                updateStmt.setString(8, customer.getUsername());
+                updateStmt.setString(9, customer.getPasswordHash());
+                updateStmt.setString(10, customer.getCustomerId());
+                rowsUpdated = updateStmt.executeUpdate();
             }
-            stmt.setString(7, customer.getAddress());
-            stmt.setString(8, customer.getPhone());
-            stmt.setString(9, customer.getUsername());
-            stmt.setString(10, customer.getPasswordHash());
-            stmt.executeUpdate();
+
+            if (rowsUpdated == 0) {
+                try (PreparedStatement insertStmt = conn.prepareStatement(insertSql)) {
+                    insertStmt.setString(1, customer.getCustomerId());
+                    insertStmt.setString(2, customerType);
+                    insertStmt.setString(3, firstName);
+                    insertStmt.setString(4, surname);
+                    insertStmt.setString(5, companyName);
+                    insertStmt.setString(6, registrationNumber);
+                    insertStmt.setString(7, customer.getAddress());
+                    insertStmt.setString(8, customer.getPhone());
+                    insertStmt.setString(9, customer.getUsername());
+                    insertStmt.setString(10, customer.getPasswordHash());
+                    insertStmt.executeUpdate();
+                }
+            }
         } catch (SQLException e) {
-            throw new RuntimeException("Error saving customer", e);
+            throw new RuntimeException("Failed to save customer: " + customer.getCustomerId(), e);
         }
     }
 
     public Customer findByUsername(String username) {
-        String sql = "SELECT * FROM customers WHERE username = ?";
+        String sql = "SELECT customer_id, customer_type, first_name, surname, company_name, "
+                + "registration_number, address, phone, username, password_hash "
+                + "FROM customers WHERE username = ?";
+
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, username);
@@ -67,55 +95,65 @@ public class CustomerDAO {
                 if (rs.next()) {
                     return mapRow(rs);
                 }
+                return null;
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Error finding customer by username", e);
+            throw new RuntimeException("Failed to query customer by username: " + username, e);
         }
-        return null;
     }
 
     public Customer findById(String customerId) {
-        String sql = "SELECT * FROM customers WHERE customer_id = ?";
+        String sql = "SELECT customer_id, customer_type, first_name, surname, company_name, "
+                + "registration_number, address, phone, username, password_hash "
+                + "FROM customers WHERE customer_id = ?";
+
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, customerId);
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
                     Customer customer = mapRow(rs);
-                    List<Account> accounts = accountDAO.findByCustomerId(customer.getCustomerId());
-                    for (Account account : accounts) {
+                    for (Account account : accountDAO.findByCustomerId(customerId)) {
                         customer.addAccount(account);
                     }
                     return customer;
                 }
+                return null;
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Error finding customer by ID", e);
+            throw new RuntimeException("Failed to query customer by ID: " + customerId, e);
         }
-        return null;
     }
 
     private Customer mapRow(ResultSet rs) throws SQLException {
+        String customerId = rs.getString("customer_id");
         String type = rs.getString("customer_type");
-        if ("BUSINESS".equals(type)) {
+        String address = rs.getString("address");
+        String phone = rs.getString("phone");
+        String username = rs.getString("username");
+        String passwordHash = rs.getString("password_hash");
+
+        if ("INDIVIDUAL".equalsIgnoreCase(type)) {
+            return new IndividualCustomer(
+                    customerId,
+                    rs.getString("first_name"),
+                    rs.getString("surname"),
+                    address,
+                    phone,
+                    username,
+                    passwordHash
+            );
+        } else if ("BUSINESS".equalsIgnoreCase(type)) {
             return new BusinessCustomer(
-                    rs.getString("customer_id"),
+                    customerId,
                     rs.getString("company_name"),
                     rs.getString("registration_number"),
-                    rs.getString("address"),
-                    rs.getString("phone"),
-                    rs.getString("username"),
-                    rs.getString("password_hash")
+                    address,
+                    phone,
+                    username,
+                    passwordHash
             );
         }
-        return new IndividualCustomer(
-                rs.getString("customer_id"),
-                rs.getString("first_name"),
-                rs.getString("surname"),
-                rs.getString("address"),
-                rs.getString("phone"),
-                rs.getString("username"),
-                rs.getString("password_hash")
-        );
+        throw new SQLException("Unknown customer_type in database: " + type);
     }
 }

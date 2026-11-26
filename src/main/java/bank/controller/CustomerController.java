@@ -23,13 +23,20 @@ public class CustomerController {
         if (isBlank(firstName) || isBlank(surname)) {
             return new RegistrationResult(false, "First name and surname are required");
         }
-        String problem = checkCommonFields(address, phone, username, password);
-        if (problem != null) {
-            return new RegistrationResult(false, problem);
+        String validationError = validateCommonFields(address, phone, username, password);
+        if (validationError != null) {
+            return new RegistrationResult(false, validationError);
         }
-        Customer customer = new IndividualCustomer(newCustomerId(), firstName.trim(), surname.trim(),
-                address.trim(), phone.trim());
-        return save(customer, username, password);
+
+        String customerId = "CUST-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        IndividualCustomer customer = new IndividualCustomer(
+                customerId,
+                firstName.trim(),
+                surname.trim(),
+                address.trim(),
+                phone.trim()
+        );
+        return saveCustomer(customer, username.trim(), password);
     }
 
     public RegistrationResult registerBusiness(String companyName, String registrationNumber, String address,
@@ -37,51 +44,82 @@ public class CustomerController {
         if (isBlank(companyName) || isBlank(registrationNumber)) {
             return new RegistrationResult(false, "Company name and registration number are required");
         }
-        String problem = checkCommonFields(address, phone, username, password);
-        if (problem != null) {
-            return new RegistrationResult(false, problem);
+        String validationError = validateCommonFields(address, phone, username, password);
+        if (validationError != null) {
+            return new RegistrationResult(false, validationError);
         }
-        Customer customer = new BusinessCustomer(newCustomerId(), companyName.trim(), registrationNumber.trim(),
-                address.trim(), phone.trim());
-        return save(customer, username, password);
+
+        String customerId = "CUST-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        BusinessCustomer customer = new BusinessCustomer(
+                customerId,
+                companyName.trim(),
+                registrationNumber.trim(),
+                address.trim(),
+                phone.trim()
+        );
+        return saveCustomer(customer, username.trim(), password);
     }
 
-    private RegistrationResult save(Customer customer, String username, String password) {
-        customer.setCredentials(username.trim(), password);
-        try {
-            customerDAO.save(customer);
-        } catch (RuntimeException e) {
-            return new RegistrationResult(false, "Registration failed: the customer could not be saved");
-        }
-        return new RegistrationResult(true, "Registered " + customer.getName() + ". You can now log in.");
-    }
-
-    // Returns a message describing the first problem found, or null if everything is acceptable.
-    private String checkCommonFields(String address, String phone, String username, String password) {
+    private String validateCommonFields(String address, String phone, String username, String password) {
         if (isBlank(address)) {
             return "Address is required";
         }
-        if (isBlank(phone) || !phone.trim().matches("[0-9+ ]{7,15}")) {
-            return "Enter a valid phone number (digits, spaces and + only, 7 to 15 characters)";
+        if (!isValidPhone(phone)) {
+            return "Phone number must be 7 to 15 digits (spaces and + allowed)";
         }
-        if (isBlank(username) || !username.trim().matches("[A-Za-z0-9_.]{4,30}")) {
-            return "Username must be 4 to 30 letters, digits, dots or underscores";
+        if (!isValidUsername(username)) {
+            return "Username must be 4 to 30 characters using letters, numbers, underscores, or dots";
         }
         if (password == null || password.length() < 6) {
             return "Password must be at least 6 characters";
         }
         if (customerDAO.findByUsername(username.trim()) != null) {
-            return "That username is already taken";
+            return "Username is already taken";
         }
         return null;
+    }
+
+    private RegistrationResult saveCustomer(Customer customer, String username, String password) {
+        customer.setCredentials(username, password);
+        customerDAO.save(customer);
+        return new RegistrationResult(true, "Registered " + customer.getName() + ". You can now log in.");
+    }
+
+    private boolean isValidPhone(String phone) {
+        if (phone == null) {
+            return false;
+        }
+        String trimmed = phone.trim();
+        if (trimmed.length() < 7 || trimmed.length() > 15) {
+            return false;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (!Character.isDigit(c) && c != '+' && c != ' ') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isValidUsername(String username) {
+        if (username == null) {
+            return false;
+        }
+        String trimmed = username.trim();
+        if (trimmed.length() < 4 || trimmed.length() > 30) {
+            return false;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (!Character.isLetterOrDigit(c) && c != '_' && c != '.') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isBlank(String text) {
         return text == null || text.isBlank();
     }
-
-    private static String newCustomerId() {
-        return "CUST-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-    }
 }
-

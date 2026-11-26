@@ -15,622 +15,565 @@ import bank.domain.InvestmentAccount;
 import bank.domain.SavingsAccount;
 import bank.domain.Transaction;
 import javafx.application.Application;
-import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.event.ActionEvent;
+import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputDialog;
-import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import javafx.util.Callback;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
-/**
- * The view layer. It only talks to the controllers (LoginController, AccountController,
- * CustomerController); it never touches the database classes directly.
- */
 public class MainApp extends Application {
-    private static final double WINDOW_WIDTH = 960;
-    private static final double WINDOW_HEIGHT = 620;
-    private static final String NAVY = "#1e3a5f";
+    private final LoginController loginController = new LoginController();
+    private final CustomerController customerController = new CustomerController();
+    private final AccountController accountController = new AccountController();
 
     private Stage primaryStage;
-
-    private final LoginController loginController = new LoginController();
-    private final AccountController accountController = new AccountController();
-    private final CustomerController customerController = new CustomerController();
-
-    // State of the logged-in session
     private Customer currentCustomer;
-    private List<Account> currentAccounts = new ArrayList<>();
+    private List<Account> currentAccounts;
 
-    // Dashboard widgets that other methods need to update
-    private ListView<String> accountListView;
+    private ListView<Account> accountListView;
     private Label accountHeaderLabel;
-    private Label balanceLabel;
-    private Label detailsLabel;
-    private TableView<TransactionRow> transactionTable;
-    private Button depositButton;
+    private Label accountDetailsLabel;
+    private TextField amountField;
     private Button withdrawButton;
     private Button interestButton;
-
-    // Message from the last dialog that finished successfully
-    private String lastMessage;
-
-    @Override
-    public void start(Stage stage) {
-        try {
-            AppStartup.initialize();
-        } catch (RuntimeException e) {
-            showAlert(Alert.AlertType.ERROR, "The database could not be started:\n" + e.getMessage());
-            Platform.exit();
-            return;
-        }
-        primaryStage = stage;
-        primaryStage.setTitle("Retail Banking System");
-        primaryStage.setMinWidth(780);
-        primaryStage.setMinHeight(540);
-        showLoginScreen();
-        primaryStage.show();
-    }
-
-    // ------------------------------------------------------------------ login screen
-
-    private void showLoginScreen() {
-        Label title = new Label("Retail Banking System");
-        title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: " + NAVY + ";");
-        Label subtitle = new Label("Log in to view and manage your accounts");
-
-        TextField usernameField = new TextField();
-        usernameField.setPromptText("Username");
-
-        PasswordField passwordField = new PasswordField();
-        passwordField.setPromptText("Password");
-
-        Label errorLabel = new Label();
-        errorLabel.setStyle("-fx-text-fill: #c0392b;");
-        errorLabel.setWrapText(true);
-
-        Button loginButton = new Button("Log in");
-        loginButton.setDefaultButton(true);
-        loginButton.setMaxWidth(Double.MAX_VALUE);
-        loginButton.setStyle("-fx-background-color: " + NAVY + "; -fx-text-fill: white;");
-
-        Button registerButton = new Button("Register a new customer");
-        registerButton.setMaxWidth(Double.MAX_VALUE);
-
-        loginButton.setOnAction(event -> handleLogin(usernameField, passwordField, errorLabel));
-        registerButton.setOnAction(event -> handleRegister());
-
-        VBox card = new VBox(10, title, subtitle,
-                new Label("Username"), usernameField,
-                new Label("Password"), passwordField,
-                loginButton, errorLabel, registerButton);
-        card.setPadding(new Insets(30));
-        card.setMaxWidth(360);
-        card.setMaxHeight(Region.USE_PREF_SIZE);
-        card.setStyle("-fx-background-color: white; -fx-border-color: #cccccc; -fx-border-radius: 6;"
-                + " -fx-background-radius: 6;");
-
-        VBox root = new VBox(card);
-        root.setAlignment(Pos.CENTER);
-        root.setStyle("-fx-background-color: #f4f6f9;");
-
-        primaryStage.setScene(new Scene(root, WINDOW_WIDTH, WINDOW_HEIGHT));
-    }
-
-    private void handleLogin(TextField usernameField, PasswordField passwordField, Label errorLabel) {
-        try {
-            LoginResult result = loginController.login(usernameField.getText(), passwordField.getText());
-            if (result.isSuccess()) {
-                currentCustomer = result.getCustomer();
-                showDashboardScreen();
-            } else {
-                errorLabel.setText(result.getMessage());
-                passwordField.clear();
-            }
-        } catch (RuntimeException e) {
-            errorLabel.setText("Something went wrong. Please try again.");
-        }
-    }
-
-    private void handleRegister() {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.initOwner(primaryStage);
-        dialog.setTitle("Register");
-        dialog.setHeaderText("Register a new customer");
-
-        ChoiceBox<String> typeBox = new ChoiceBox<>();
-        typeBox.getItems().addAll("Individual", "Business");
-        typeBox.setValue("Individual");
-
-        Label firstLabel = new Label("First name");
-        Label secondLabel = new Label("Surname");
-        TextField firstField = new TextField();
-        TextField secondField = new TextField();
-        TextField addressField = new TextField();
-        TextField phoneField = new TextField();
-        phoneField.setPromptText("e.g. +267 71234567");
-        TextField usernameField = new TextField();
-        PasswordField passwordField = new PasswordField();
-        PasswordField confirmField = new PasswordField();
-        Label errorLabel = new Label();
-        errorLabel.setStyle("-fx-text-fill: #c0392b;");
-        errorLabel.setWrapText(true);
-        errorLabel.setMaxWidth(380);
-
-        // When the customer type changes, the first two labels change with it.
-        typeBox.setOnAction(event -> {
-            boolean business = "Business".equals(typeBox.getValue());
-            firstLabel.setText(business ? "Company name" : "First name");
-            secondLabel.setText(business ? "Registration number" : "Surname");
-        });
-
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(10);
-        grid.setPadding(new Insets(20, 20, 10, 20));
-        grid.add(new Label("Customer type"), 0, 0);
-        grid.add(typeBox, 1, 0);
-        grid.add(firstLabel, 0, 1);
-        grid.add(firstField, 1, 1);
-        grid.add(secondLabel, 0, 2);
-        grid.add(secondField, 1, 2);
-        grid.add(new Label("Address"), 0, 3);
-        grid.add(addressField, 1, 3);
-        grid.add(new Label("Phone"), 0, 4);
-        grid.add(phoneField, 1, 4);
-        grid.add(new Label("Username"), 0, 5);
-        grid.add(usernameField, 1, 5);
-        grid.add(new Label("Password"), 0, 6);
-        grid.add(passwordField, 1, 6);
-        grid.add(new Label("Confirm password"), 0, 7);
-        grid.add(confirmField, 1, 7);
-        grid.add(errorLabel, 0, 8, 2, 1);
-
-        dialog.getDialogPane().setContent(grid);
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-
-        // The event filter runs when OK is pressed. If there is a problem it shows the message
-        // inside the dialog and consumes the event, which keeps the dialog open.
-        Button okButton = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
-        okButton.addEventFilter(ActionEvent.ACTION, event -> {
-            String problem = submitRegistration(typeBox.getValue(), firstField.getText(), secondField.getText(),
-                    addressField.getText(), phoneField.getText(), usernameField.getText(),
-                    passwordField.getText(), confirmField.getText());
-            if (problem != null) {
-                errorLabel.setText(problem);
-                event.consume();
-            }
-        });
-
-        lastMessage = null;
-        Optional<ButtonType> choice = dialog.showAndWait();
-        if (choice.isPresent() && choice.get() == ButtonType.OK && lastMessage != null) {
-            showAlert(Alert.AlertType.INFORMATION, lastMessage);
-        }
-    }
-
-    // Returns a problem message, or null when the registration was saved.
-    private String submitRegistration(String type, String first, String second, String address,
-                                      String phone, String username, String password, String confirm) {
-        if (!password.equals(confirm)) {
-            return "The two passwords do not match";
-        }
-        RegistrationResult result;
-        if ("Business".equals(type)) {
-            result = customerController.registerBusiness(first, second, address, phone, username, password);
-        } else {
-            result = customerController.registerIndividual(first, second, address, phone, username, password);
-        }
-        if (!result.isSuccess()) {
-            return result.getMessage();
-        }
-        lastMessage = result.getMessage();
-        return null;
-    }
-
-    // ------------------------------------------------------------------ dashboard
-
-    private void showDashboardScreen() {
-        // Top bar
-        Label welcomeLabel = new Label("Welcome, " + currentCustomer.getName());
-        welcomeLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: white;");
-        Label idLabel = new Label("Customer ID: " + currentCustomer.getCustomerId());
-        idLabel.setStyle("-fx-text-fill: #c9d6e8;");
-        VBox welcomeBox = new VBox(2, welcomeLabel, idLabel);
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        Button logoutButton = new Button("Log out");
-        logoutButton.setOnAction(event -> handleLogout());
-
-        HBox topBar = new HBox(10, welcomeBox, spacer, logoutButton);
-        topBar.setAlignment(Pos.CENTER_LEFT);
-        topBar.setPadding(new Insets(15));
-        topBar.setStyle("-fx-background-color: " + NAVY + ";");
-
-        // Left side: the customer's accounts
-        accountListView = new ListView<>();
-        accountListView.setPrefWidth(280);
-        accountListView.getSelectionModel().selectedIndexProperty()
-                .addListener((observable, oldValue, newValue) -> showSelectedAccount());
-
-        Button openAccountButton = new Button("Open Account");
-        openAccountButton.setMaxWidth(Double.MAX_VALUE);
-        openAccountButton.setOnAction(event -> handleOpenAccount());
-
-        VBox leftPane = new VBox(10, new Label("Your accounts"), accountListView, openAccountButton);
-        leftPane.setPadding(new Insets(15));
-        VBox.setVgrow(accountListView, Priority.ALWAYS);
-
-        // Right side: details of the selected account
-        accountHeaderLabel = new Label("Select an account");
-        accountHeaderLabel.setStyle("-fx-font-size: 17px; -fx-font-weight: bold;");
-        balanceLabel = new Label();
-        balanceLabel.setStyle("-fx-font-size: 15px;");
-        detailsLabel = new Label();
-        detailsLabel.setWrapText(true);
-
-        depositButton = new Button("Deposit");
-        depositButton.setOnAction(event -> handleDeposit());
-        withdrawButton = new Button("Withdraw");
-        withdrawButton.setOnAction(event -> handleWithdraw());
-        interestButton = new Button("Pay monthly interest (demo)");
-        interestButton.setOnAction(event -> handleInterest());
-        HBox actionBar = new HBox(10, depositButton, withdrawButton, interestButton);
-
-        transactionTable = new TableView<>();
-        transactionTable.getColumns().add(makeColumn("Date / time", "date"));
-        transactionTable.getColumns().add(makeColumn("Type", "type"));
-        transactionTable.getColumns().add(makeColumn("Amount (BWP)", "amount"));
-        transactionTable.getColumns().add(makeColumn("Balance after (BWP)", "balanceAfter"));
-        transactionTable.getColumns().add(makeColumn("Description", "description"));
-        transactionTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        transactionTable.setPlaceholder(new Label("No transactions to show"));
-
-        VBox rightPane = new VBox(10, accountHeaderLabel, balanceLabel, detailsLabel, actionBar,
-                new Label("Transaction history"), transactionTable);
-        rightPane.setPadding(new Insets(15));
-        VBox.setVgrow(transactionTable, Priority.ALWAYS);
-
-        BorderPane root = new BorderPane();
-        root.setTop(topBar);
-        root.setLeft(leftPane);
-        root.setCenter(rightPane);
-        root.setStyle("-fx-background-color: #f4f6f9;");
-
-        primaryStage.setScene(new Scene(root, WINDOW_WIDTH, WINDOW_HEIGHT));
-        refreshAccounts(null);
-    }
-
-    // Creates one table column that shows the property with the given name of a TransactionRow
-    // (for example "date" is read through getDate()).
-    private TableColumn<TransactionRow, String> makeColumn(String title, String property) {
-        TableColumn<TransactionRow, String> column = new TableColumn<>(title);
-        column.setCellValueFactory(new PropertyValueFactory<>(property));
-        return column;
-    }
-
-    // Reloads the accounts from the database and selects the account with the given number
-    // (or the first account if the number is null or not found).
-    private void refreshAccounts(String accountNumberToSelect) {
-        currentAccounts = accountController.getCustomerAccounts(currentCustomer.getCustomerId());
-
-        List<String> labels = new ArrayList<>();
-        for (Account account : currentAccounts) {
-            labels.add(account.getAccountNumber() + "  (" + typeName(account) + ")\n"
-                    + money(account.getBalance()));
-        }
-        accountListView.getItems().setAll(labels);
-
-        if (!currentAccounts.isEmpty()) {
-            int indexToSelect = 0;
-            for (int i = 0; i < currentAccounts.size(); i++) {
-                if (currentAccounts.get(i).getAccountNumber().equals(accountNumberToSelect)) {
-                    indexToSelect = i;
-                }
-            }
-            accountListView.getSelectionModel().select(indexToSelect);
-        }
-        showSelectedAccount();
-    }
-
-    private Account getSelectedAccount() {
-        int index = accountListView.getSelectionModel().getSelectedIndex();
-        if (index < 0 || index >= currentAccounts.size()) {
-            return null;
-        }
-        return currentAccounts.get(index);
-    }
-
-    // Updates the right-hand side so it matches the selected account.
-    private void showSelectedAccount() {
-        Account account = getSelectedAccount();
-
-        depositButton.setDisable(account == null);
-        withdrawButton.setDisable(account == null);
-        interestButton.setDisable(!(account instanceof InterestBearing));
-
-        if (account == null) {
-            if (currentAccounts.isEmpty()) {
-                accountHeaderLabel.setText("You have no accounts yet");
-                detailsLabel.setText("Use \"Open Account\" to create one.");
-            } else {
-                accountHeaderLabel.setText("Select an account");
-                detailsLabel.setText("");
-            }
-            balanceLabel.setText("");
-            transactionTable.getItems().clear();
-            return;
-        }
-
-        accountHeaderLabel.setText(account.getAccountNumber() + " - " + typeName(account));
-        balanceLabel.setText("Balance: " + money(account.getBalance()));
-        detailsLabel.setText(describeAccount(account));
-
-        List<TransactionRow> rows = new ArrayList<>();
-        List<Transaction> history = accountController.getTransactionHistory(
-                currentCustomer.getCustomerId(), account.getAccountNumber());
-        for (Transaction transaction : history) {
-            rows.add(new TransactionRow(transaction));
-        }
-        transactionTable.getItems().setAll(rows);
-    }
-
-    private String describeAccount(Account account) {
-        String text = "Branch: " + account.getBranch() + "   |   Opened: " + account.getDateOpened();
-        if (account instanceof InterestBearing) {
-            InterestBearing interestAccount = (InterestBearing) account;
-            text += "\nInterest rate: " + String.format(Locale.US, "%.2f", interestAccount.getInterestRate() * 100)
-                    + "% per month";
-        }
-        if (account instanceof SavingsAccount) {
-            text += "\nWithdrawals are not allowed on a savings account.";
-        }
-        if (account instanceof ChequeAccount) {
-            ChequeAccount cheque = (ChequeAccount) account;
-            text += "\nEmployer: " + cheque.getEmployerName() + ", " + cheque.getEmployerAddress();
-        }
-        return text;
-    }
-
-    private String typeName(Account account) {
-        if (account instanceof SavingsAccount) return "Savings";
-        if (account instanceof InvestmentAccount) return "Investment";
-        if (account instanceof ChequeAccount) return "Cheque";
-        return "Account";
-    }
-
-    // ------------------------------------------------------------------ actions
-
-    private void handleLogout() {
-        currentCustomer = null;
-        currentAccounts = new ArrayList<>();
-        showLoginScreen();
-    }
-
-    private void handleDeposit() {
-        Account account = getSelectedAccount();
-        if (account == null) {
-            return;
-        }
-        Double amount = askForAmount("Deposit Funds", "Deposit into " + account.getAccountNumber());
-        if (amount == null) {
-            return;
-        }
-        try {
-            OperationResult result = accountController.deposit(
-                    currentCustomer.getCustomerId(), account.getAccountNumber(), amount);
-            showResult(result);
-        } catch (RuntimeException e) {
-            showAlert(Alert.AlertType.ERROR, "The deposit could not be completed. No money was moved.");
-        }
-        refreshAccounts(account.getAccountNumber());
-    }
-
-    private void handleWithdraw() {
-        Account account = getSelectedAccount();
-        if (account == null) {
-            return;
-        }
-        Double amount = askForAmount("Withdraw Funds", "Withdraw from " + account.getAccountNumber());
-        if (amount == null) {
-            return;
-        }
-        try {
-            OperationResult result = accountController.withdraw(
-                    currentCustomer.getCustomerId(), account.getAccountNumber(), amount);
-            showResult(result);
-        } catch (RuntimeException e) {
-            showAlert(Alert.AlertType.ERROR, "The withdrawal could not be completed. No money was moved.");
-        }
-        refreshAccounts(account.getAccountNumber());
-    }
-
-    private void handleInterest() {
-        Account account = getSelectedAccount();
-        if (account == null) {
-            return;
-        }
-        try {
-            OperationResult result = accountController.payMonthlyInterest(
-                    currentCustomer.getCustomerId(), account.getAccountNumber());
-            showResult(result);
-        } catch (RuntimeException e) {
-            showAlert(Alert.AlertType.ERROR, "The interest payment could not be completed.");
-        }
-        refreshAccounts(account.getAccountNumber());
-    }
-
-    private void handleOpenAccount() {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.initOwner(primaryStage);
-        dialog.setTitle("Open Account");
-        dialog.setHeaderText("Open a new account");
-
-        ChoiceBox<String> typeBox = new ChoiceBox<>();
-        typeBox.getItems().addAll("Savings", "Investment", "Cheque");
-        typeBox.setValue("Savings");
-
-        TextField branchField = new TextField();
-        branchField.setPromptText("e.g. Gaborone Main");
-        TextField depositField = new TextField("0.00");
-        TextField employerNameField = new TextField();
-        TextField employerAddressField = new TextField();
-        employerNameField.setDisable(true);
-        employerAddressField.setDisable(true);
-
-        Label hintLabel = new Label("Savings: earns 0.05% interest per month. Withdrawals are not allowed.");
-        hintLabel.setWrapText(true);
-        hintLabel.setMaxWidth(380);
-        Label errorLabel = new Label();
-        errorLabel.setStyle("-fx-text-fill: #c0392b;");
-        errorLabel.setWrapText(true);
-        errorLabel.setMaxWidth(380);
-
-        // The hint text and the employer fields change with the chosen account type.
-        typeBox.setOnAction(event -> {
-            String type = typeBox.getValue();
-            boolean cheque = "Cheque".equals(type);
-            employerNameField.setDisable(!cheque);
-            employerAddressField.setDisable(!cheque);
-            if ("Investment".equals(type)) {
-                hintLabel.setText("Investment: earns 5% interest per month. Needs an opening deposit of at least BWP 500.00.");
-            } else if (cheque) {
-                hintLabel.setText("Cheque: no interest. The employer's name and address are required.");
-            } else {
-                hintLabel.setText("Savings: earns 0.05% interest per month. Withdrawals are not allowed.");
-            }
-        });
-
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(10);
-        grid.setPadding(new Insets(20, 20, 10, 20));
-        grid.add(new Label("Account type"), 0, 0);
-        grid.add(typeBox, 1, 0);
-        grid.add(new Label("Branch"), 0, 1);
-        grid.add(branchField, 1, 1);
-        grid.add(new Label("Opening deposit (BWP)"), 0, 2);
-        grid.add(depositField, 1, 2);
-        grid.add(new Label("Employer name"), 0, 3);
-        grid.add(employerNameField, 1, 3);
-        grid.add(new Label("Employer address"), 0, 4);
-        grid.add(employerAddressField, 1, 4);
-        grid.add(hintLabel, 0, 5, 2, 1);
-        grid.add(errorLabel, 0, 6, 2, 1);
-
-        dialog.getDialogPane().setContent(grid);
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-
-        Button okButton = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
-        okButton.addEventFilter(ActionEvent.ACTION, event -> {
-            String problem = submitNewAccount(typeBox.getValue(), branchField.getText(), depositField.getText(),
-                    employerNameField.getText(), employerAddressField.getText());
-            if (problem != null) {
-                errorLabel.setText(problem);
-                event.consume();
-            }
-        });
-
-        lastMessage = null;
-        Optional<ButtonType> choice = dialog.showAndWait();
-        if (choice.isPresent() && choice.get() == ButtonType.OK && lastMessage != null) {
-            showAlert(Alert.AlertType.INFORMATION, lastMessage);
-            // The controller's message looks like "Account SAV-1234 opened": word number 2 is the account number.
-            String[] words = lastMessage.split(" ");
-            String openedNumber = words.length > 1 ? words[1] : null;
-            refreshAccounts(openedNumber);
-        }
-    }
-
-    // Returns a problem message, or null when the account was opened.
-    private String submitNewAccount(String type, String branch, String depositText,
-                                    String employerName, String employerAddress) {
-        double deposit;
-        try {
-            deposit = Double.parseDouble(depositText.trim());
-        } catch (NumberFormatException e) {
-            return "Enter the opening deposit as a number, for example 500.00";
-        }
-        try {
-            OperationResult result = accountController.openAccount(
-                    currentCustomer.getCustomerId(), type, branch, deposit, employerName, employerAddress);
-            if (!result.isSuccess()) {
-                return result.getMessage();
-            }
-            lastMessage = result.getMessage() + "\nOpening balance: " + money(result.getNewBalance());
-            return null;
-        } catch (RuntimeException e) {
-            return "The account could not be opened. Nothing was saved.";
-        }
-    }
-
-    // ------------------------------------------------------------------ small helpers
-
-    // Asks for an amount. Returns null if the user cancels or types something that is not a number.
-    private Double askForAmount(String title, String header) {
-        TextInputDialog dialog = new TextInputDialog();
-        dialog.initOwner(primaryStage);
-        dialog.setTitle(title);
-        dialog.setHeaderText(header);
-        dialog.setContentText("Amount (BWP):");
-        Optional<String> input = dialog.showAndWait();
-        if (input.isEmpty()) {
-            return null;
-        }
-        try {
-            return Double.valueOf(input.get().trim());
-        } catch (NumberFormatException e) {
-            showAlert(Alert.AlertType.ERROR, "Please enter a number, for example 250.00");
-            return null;
-        }
-    }
-
-    private void showResult(OperationResult result) {
-        if (result.isSuccess()) {
-            showAlert(Alert.AlertType.INFORMATION,
-                    result.getMessage() + "\nBalance: " + money(result.getNewBalance()));
-        } else {
-            showAlert(Alert.AlertType.ERROR, result.getMessage());
-        }
-    }
-
-    private void showAlert(Alert.AlertType type, String message) {
-        Alert alert = new Alert(type);
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
-    }
-
-    private String money(double value) {
-        return String.format(Locale.US, "BWP %,.2f", value);
-    }
+    private ListView<String> transactionListView;
 
     public static void main(String[] args) {
         launch(args);
+    }
+
+    @Override
+    public void start(Stage stage) {
+        AppStartup.initialize();
+        this.primaryStage = stage;
+        this.primaryStage.setTitle("Botswana Banking System");
+        showAuthScene();
+        this.primaryStage.show();
+    }
+
+    private void showAuthScene() {
+        VBox loginBox = new VBox(10);
+        loginBox.setPadding(new Insets(20));
+        loginBox.setPrefWidth(340);
+        loginBox.setStyle("-fx-background-color: #ffffff; -fx-border-color: #dcdcdc; -fx-border-radius: 6;");
+
+        Label loginTitle = new Label("Customer Login");
+        loginTitle.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+
+        TextField loginUserField = new TextField();
+        loginUserField.setPromptText("Username");
+
+        PasswordField loginPassField = new PasswordField();
+        loginPassField.setPromptText("Password");
+
+        Label loginStatusLabel = new Label();
+        loginStatusLabel.setWrapText(true);
+
+        Button loginButton = new Button("Login");
+        loginButton.setMaxWidth(Double.MAX_VALUE);
+        loginButton.setStyle("-fx-background-color: #1f4e78; -fx-text-fill: white; -fx-font-weight: bold;");
+        loginButton.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                LoginResult result = loginController.login(loginUserField.getText(), loginPassField.getText());
+                if (result.isSuccess()) {
+                    currentCustomer = result.getCustomer();
+                    showDashboardScene();
+                } else {
+                    loginStatusLabel.setStyle("-fx-text-fill: #b00020;");
+                    loginStatusLabel.setText(result.getMessage());
+                }
+            }
+        });
+
+        Label demoHint = new Label("Demo logins: pmojuta, cbafana, kalahari, okavango (password: pass123)");
+        demoHint.setWrapText(true);
+        demoHint.setStyle("-fx-font-size: 11px; -fx-text-fill: #555555;");
+
+        loginBox.getChildren().addAll(loginTitle, new Label("Username"), loginUserField,
+                new Label("Password"), loginPassField, loginButton, loginStatusLabel, demoHint);
+
+        VBox registerBox = new VBox(10);
+        registerBox.setPadding(new Insets(20));
+        registerBox.setPrefWidth(400);
+        registerBox.setStyle("-fx-background-color: #ffffff; -fx-border-color: #dcdcdc; -fx-border-radius: 6;");
+
+        Label regTitle = new Label("New Customer Registration");
+        regTitle.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+
+        ToggleGroup typeGroup = new ToggleGroup();
+        RadioButton individualRadio = new RadioButton("Individual");
+        individualRadio.setToggleGroup(typeGroup);
+        individualRadio.setSelected(true);
+        RadioButton businessRadio = new RadioButton("Business");
+        businessRadio.setToggleGroup(typeGroup);
+        HBox typeBox = new HBox(15, individualRadio, businessRadio);
+
+        Label field1Label = new Label("First Name");
+        TextField field1 = new TextField();
+        Label field2Label = new Label("Surname");
+        TextField field2 = new TextField();
+
+        TextField addressField = new TextField();
+        TextField phoneField = new TextField();
+        TextField regUserField = new TextField();
+        PasswordField regPassField = new PasswordField();
+        Label regStatusLabel = new Label();
+        regStatusLabel.setWrapText(true);
+
+        individualRadio.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                field1Label.setText("First Name");
+                field2Label.setText("Surname");
+            }
+        });
+
+        businessRadio.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                field1Label.setText("Company Name");
+                field2Label.setText("Registration Number");
+            }
+        });
+
+        Button registerButton = new Button("Register Account");
+        registerButton.setMaxWidth(Double.MAX_VALUE);
+        registerButton.setStyle("-fx-background-color: #2e7d32; -fx-text-fill: white; -fx-font-weight: bold;");
+        registerButton.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                RegistrationResult result;
+                if (individualRadio.isSelected()) {
+                    result = customerController.registerIndividual(
+                            field1.getText(),
+                            field2.getText(),
+                            addressField.getText(),
+                            phoneField.getText(),
+                            regUserField.getText(),
+                            regPassField.getText()
+                    );
+                } else {
+                    result = customerController.registerBusiness(
+                            field1.getText(),
+                            field2.getText(),
+                            addressField.getText(),
+                            phoneField.getText(),
+                            regUserField.getText(),
+                            regPassField.getText()
+                    );
+                }
+                if (result.isSuccess()) {
+                    regStatusLabel.setStyle("-fx-text-fill: #2e7d32;");
+                    field1.clear();
+                    field2.clear();
+                    addressField.clear();
+                    phoneField.clear();
+                    regUserField.clear();
+                    regPassField.clear();
+                } else {
+                    regStatusLabel.setStyle("-fx-text-fill: #b00020;");
+                }
+                regStatusLabel.setText(result.getMessage());
+            }
+        });
+
+        registerBox.getChildren().addAll(
+                regTitle, typeBox,
+                field1Label, field1,
+                field2Label, field2,
+                new Label("Address"), addressField,
+                new Label("Phone"), phoneField,
+                new Label("Username"), regUserField,
+                new Label("Password"), regPassField,
+                registerButton, regStatusLabel
+        );
+
+        HBox root = new HBox(24, loginBox, registerBox);
+        root.setPadding(new Insets(24));
+        root.setAlignment(Pos.TOP_CENTER);
+        root.setStyle("-fx-background-color: #f4f6f9;");
+
+        primaryStage.setScene(new Scene(root, 840, 620));
+    }
+
+    private void showDashboardScene() {
+        BorderPane root = new BorderPane();
+        root.setPadding(new Insets(16));
+        root.setStyle("-fx-background-color: #f4f6f9;");
+
+        Label welcomeLabel = new Label("Welcome, " + currentCustomer.getName()
+                + " (" + currentCustomer.getCustomerId() + ")  |  Phone: " + currentCustomer.getPhone());
+        welcomeLabel.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
+
+        Button openAccountButton = new Button("Open New Account");
+        openAccountButton.setStyle("-fx-background-color: #2e7d32; -fx-text-fill: white; -fx-font-weight: bold;");
+        openAccountButton.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                showOpenAccountDialog();
+            }
+        });
+
+        Button logoutButton = new Button("Logout");
+        logoutButton.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                currentCustomer = null;
+                currentAccounts = null;
+                showAuthScene();
+            }
+        });
+
+        HBox topActions = new HBox(10, openAccountButton, logoutButton);
+        topActions.setAlignment(Pos.CENTER_RIGHT);
+
+        BorderPane topBar = new BorderPane();
+        topBar.setLeft(welcomeLabel);
+        topBar.setRight(topActions);
+        topBar.setPadding(new Insets(0, 0, 14, 0));
+        root.setTop(topBar);
+
+        VBox leftPane = new VBox(10);
+        leftPane.setPrefWidth(280);
+        leftPane.setPadding(new Insets(12));
+        leftPane.setStyle("-fx-background-color: #ffffff; -fx-border-color: #dcdcdc; -fx-border-radius: 6;");
+
+        Label accountsTitle = new Label("Your Accounts");
+        accountsTitle.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
+
+        accountListView = new ListView<>();
+        VBox.setVgrow(accountListView, Priority.ALWAYS);
+        accountListView.setCellFactory(new Callback<ListView<Account>, ListCell<Account>>() {
+            @Override
+            public ListCell<Account> call(ListView<Account> listView) {
+                return new ListCell<Account>() {
+                    @Override
+                    protected void updateItem(Account item, boolean empty) {
+                        super.updateItem(item, empty);
+                        if (empty || item == null) {
+                            setText(null);
+                        } else {
+                            setText(item.getAccountNumber() + " (" + getAccountTypeLabel(item) + ")\n"
+                                    + String.format("Balance: BWP %.2f", item.getBalance()));
+                        }
+                    }
+                };
+            }
+        });
+
+        accountListView.getSelectionModel().selectedItemProperty().addListener(new ChangeListener<Account>() {
+            @Override
+            public void changed(ObservableValue<? extends Account> observable, Account oldValue, Account newValue) {
+                updateSelectedAccountPanel(newValue);
+            }
+        });
+
+        leftPane.getChildren().addAll(accountsTitle, accountListView);
+        root.setLeft(leftPane);
+
+        VBox centerPane = new VBox(12);
+        centerPane.setPadding(new Insets(16));
+        centerPane.setStyle("-fx-background-color: #ffffff; -fx-border-color: #dcdcdc; -fx-border-radius: 6;");
+        BorderPane.setMargin(centerPane, new Insets(0, 0, 0, 16));
+
+        accountHeaderLabel = new Label("Select an account");
+        accountHeaderLabel.setStyle("-fx-font-size: 17px; -fx-font-weight: bold;");
+
+        accountDetailsLabel = new Label("No account selected.");
+        accountDetailsLabel.setWrapText(true);
+
+        amountField = new TextField();
+        amountField.setPromptText("Amount (BWP)");
+        amountField.setPrefWidth(160);
+
+        Button depositButton = new Button("Deposit");
+        depositButton.setStyle("-fx-background-color: #1f4e78; -fx-text-fill: white;");
+        depositButton.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                handleDeposit();
+            }
+        });
+
+        withdrawButton = new Button("Withdraw");
+        withdrawButton.setStyle("-fx-background-color: #b00020; -fx-text-fill: white;");
+        withdrawButton.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                handleWithdraw();
+            }
+        });
+
+        interestButton = new Button("Pay Monthly Interest");
+        interestButton.setStyle("-fx-background-color: #2e7d32; -fx-text-fill: white;");
+        interestButton.setOnAction(new EventHandler<ActionEvent>() {
+            @Override
+            public void handle(ActionEvent event) {
+                handlePayInterest();
+            }
+        });
+
+        HBox actionRow = new HBox(10, amountField, depositButton, withdrawButton, interestButton);
+        actionRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label historyTitle = new Label("Transaction History");
+        historyTitle.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+
+        transactionListView = new ListView<>();
+        VBox.setVgrow(transactionListView, Priority.ALWAYS);
+
+        centerPane.getChildren().addAll(
+                accountHeaderLabel,
+                accountDetailsLabel,
+                new Separator(),
+                actionRow,
+                new Separator(),
+                historyTitle,
+                transactionListView
+        );
+        root.setCenter(centerPane);
+
+        primaryStage.setScene(new Scene(root, 960, 620));
+        refreshAccounts(null);
+    }
+
+    private void refreshAccounts(String accountNumberToSelect) {
+        currentAccounts = accountController.getCustomerAccounts(currentCustomer.getCustomerId());
+        accountListView.getItems().setAll(currentAccounts);
+
+        if (currentAccounts.isEmpty()) {
+            updateSelectedAccountPanel(null);
+            return;
+        }
+
+        Account toSelect = currentAccounts.get(0);
+        if (accountNumberToSelect != null) {
+            for (Account acc : currentAccounts) {
+                if (acc.getAccountNumber().equals(accountNumberToSelect)) {
+                    toSelect = acc;
+                    break;
+                }
+            }
+        }
+        accountListView.getSelectionModel().select(toSelect);
+        updateSelectedAccountPanel(toSelect);
+    }
+
+    private void updateSelectedAccountPanel(Account account) {
+        transactionListView.getItems().clear();
+        if (account == null) {
+            accountHeaderLabel.setText("No Account Selected");
+            accountDetailsLabel.setText("Click 'Open New Account' to create your first account.");
+            withdrawButton.setDisable(true);
+            interestButton.setDisable(true);
+            return;
+        }
+
+        String typeLabel = getAccountTypeLabel(account);
+        accountHeaderLabel.setText(account.getAccountNumber() + " - " + typeLabel);
+
+        StringBuilder details = new StringBuilder();
+        details.append(String.format("Current Balance: BWP %.2f  |  Branch: %s  |  Opened: %s",
+                account.getBalance(), account.getBranch(), account.getDateOpened()));
+        if (account instanceof InterestBearing bearing) {
+            details.append(String.format("  |  Monthly Rate: %.2f%%", bearing.getInterestRate() * 100));
+        }
+        if (account instanceof ChequeAccount cheque) {
+            details.append("  |  Employer: ").append(cheque.getEmployerName())
+                    .append(" (").append(cheque.getEmployerAddress()).append(")");
+        }
+        accountDetailsLabel.setText(details.toString());
+
+        withdrawButton.setDisable(account instanceof SavingsAccount);
+        interestButton.setDisable(!(account instanceof InterestBearing));
+
+        List<Transaction> history = accountController.getTransactionHistory(
+                currentCustomer.getCustomerId(),
+                account.getAccountNumber()
+        );
+        for (Transaction tx : history) {
+            transactionListView.getItems().add(tx.toString());
+        }
+    }
+
+    private void handleDeposit() {
+        Account selected = accountListView.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            return;
+        }
+        Double amount = parseAmount(amountField.getText());
+        if (amount == null) {
+            showAlert(Alert.AlertType.ERROR, "Invalid Amount", "Please enter a valid numeric deposit amount.");
+            return;
+        }
+        OperationResult result = accountController.deposit(
+                currentCustomer.getCustomerId(),
+                selected.getAccountNumber(),
+                amount
+        );
+        if (result.isSuccess()) {
+            amountField.clear();
+            refreshAccounts(selected.getAccountNumber());
+            showAlert(Alert.AlertType.INFORMATION, "Deposit Successful", result.getMessage());
+        } else {
+            showAlert(Alert.AlertType.ERROR, "Deposit Failed", result.getMessage());
+        }
+    }
+
+    private void handleWithdraw() {
+        Account selected = accountListView.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            return;
+        }
+        Double amount = parseAmount(amountField.getText());
+        if (amount == null) {
+            showAlert(Alert.AlertType.ERROR, "Invalid Amount", "Please enter a valid numeric withdrawal amount.");
+            return;
+        }
+        OperationResult result = accountController.withdraw(
+                currentCustomer.getCustomerId(),
+                selected.getAccountNumber(),
+                amount
+        );
+        if (result.isSuccess()) {
+            amountField.clear();
+            refreshAccounts(selected.getAccountNumber());
+            showAlert(Alert.AlertType.INFORMATION, "Withdrawal Successful", result.getMessage());
+        } else {
+            showAlert(Alert.AlertType.ERROR, "Withdrawal Failed", result.getMessage());
+        }
+    }
+
+    private void handlePayInterest() {
+        Account selected = accountListView.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            return;
+        }
+        OperationResult result = accountController.payMonthlyInterest(
+                currentCustomer.getCustomerId(),
+                selected.getAccountNumber()
+        );
+        if (result.isSuccess()) {
+            refreshAccounts(selected.getAccountNumber());
+            showAlert(Alert.AlertType.INFORMATION, "Interest Credited", result.getMessage());
+        } else {
+            showAlert(Alert.AlertType.ERROR, "Interest Payment Blocked", result.getMessage());
+        }
+    }
+
+    private void showOpenAccountDialog() {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Open New Bank Account");
+        dialog.setHeaderText("Enter details for the new account");
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        ComboBox<String> typeBox = new ComboBox<>();
+        typeBox.getItems().addAll("SAVINGS", "INVESTMENT", "CHEQUE");
+        typeBox.setValue("SAVINGS");
+
+        TextField branchField = new TextField("Gaborone Main");
+        TextField depositField = new TextField("0.00");
+        TextField employerNameField = new TextField();
+        employerNameField.setPromptText("Required for Cheque Account");
+        TextField employerAddressField = new TextField();
+        employerAddressField.setPromptText("Required for Cheque Account");
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(16));
+        grid.add(new Label("Account Type:"), 0, 0);
+        grid.add(typeBox, 1, 0);
+        grid.add(new Label("Branch:"), 0, 1);
+        grid.add(branchField, 1, 1);
+        grid.add(new Label("Initial Deposit (BWP):"), 0, 2);
+        grid.add(depositField, 1, 2);
+        grid.add(new Label("Employer Name:"), 0, 3);
+        grid.add(employerNameField, 1, 3);
+        grid.add(new Label("Employer Address:"), 0, 4);
+        grid.add(employerAddressField, 1, 4);
+
+        dialog.getDialogPane().setContent(grid);
+
+        Optional<ButtonType> choice = dialog.showAndWait();
+        if (choice.isPresent() && choice.get() == ButtonType.OK) {
+            Double initialDeposit = parseAmount(depositField.getText());
+            if (initialDeposit == null) {
+                showAlert(Alert.AlertType.ERROR, "Validation Error", "Initial deposit must be a valid number.");
+                return;
+            }
+            OperationResult result = accountController.openAccount(
+                    currentCustomer.getCustomerId(),
+                    typeBox.getValue(),
+                    branchField.getText(),
+                    initialDeposit,
+                    employerNameField.getText(),
+                    employerAddressField.getText()
+            );
+            if (result.isSuccess()) {
+                refreshAccounts(null);
+                showAlert(Alert.AlertType.INFORMATION, "Account Opened", result.getMessage());
+            } else {
+                showAlert(Alert.AlertType.ERROR, "Validation Error", result.getMessage());
+            }
+        }
+    }
+
+    private static Double parseAmount(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Double.parseDouble(text.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String getAccountTypeLabel(Account account) {
+        if (account instanceof SavingsAccount) {
+            return "Savings";
+        }
+        if (account instanceof InvestmentAccount) {
+            return "Investment";
+        }
+        if (account instanceof ChequeAccount) {
+            return "Cheque";
+        }
+        return "Account";
+    }
+
+    private static void showAlert(Alert.AlertType type, String title, String message) {
+        Alert alert = new Alert(type);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        alert.showAndWait();
     }
 }
