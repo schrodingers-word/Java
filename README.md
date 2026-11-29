@@ -30,11 +30,13 @@ An Object-Oriented Banking System built with **Java**, **JavaFX 21**, and an emb
 | `kalahari` | Kalahari Tech (Pty) Ltd | Business |
 | `okavango` | Okavango Logistics (Pty) Ltd | Business |
 
-## Running the Project
+## Running in GitHub Codespaces (GUI)
 
-```bash
-# Run unit and integration tests
-mvn clean test
+This repository includes a `.devcontainer` configuration with `desktop-lite` (noVNC) so the JavaFX desktop interface can be viewed directly in a browser:
 
-# Launch the JavaFX application
-mvn javafx:run
+1. Open the repository in **GitHub Codespaces** and wait for the container to finish building.
+2. Open the **Ports** tab in the bottom panel, click the **Open in Browser** (globe) icon next to port **`6080`**, and enter the default desktop password: **`vscode`**.
+3. In the Codespaces terminal, launch the application on display `:1`:
+   ```bash
+   DISPLAY=:1 mvn javafx:run
+
